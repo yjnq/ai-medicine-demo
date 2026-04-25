@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>慢病用药管家 - 全功能集成版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap');
+        body { font-family: 'Noto Sans SC', sans-serif; -webkit-tap-highlight-color: transparent; }
+        .tab-active { color: #2563eb; border-bottom: 3px solid #2563eb; }
+        [v-cloak] { display: none; }
+        .success-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .7; } }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+    <div id="app" v-cloak class="min-h-screen pb-20">
+        
+        <!-- 顶部导航 -->
+        <header class="bg-white shadow-sm sticky top-0 z-40">
+            <div class="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <div class="bg-blue-600 p-1.5 rounded-lg text-white">
+                        <i data-lucide="shield-plus" class="w-6 h-6"></i>
+                    </div>
+                    <h1 class="text-xl font-bold text-slate-800 tracking-tight">慢病用药管家</h1>
+                </div>
+                <button @click="showModal('问诊服务已开启，正在为您连接责任医生...')" class="bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-full text-sm font-bold flex items-center gap-2 transition-all shadow-md active:scale-95">
+                    <i data-lucide="stethoscope" class="w-4 h-4"></i> 在线问诊
+                </button>
+            </div>
+            <!-- Tab 切换 -->
+            <div class="max-w-5xl mx-auto px-4 flex gap-8">
+                <button @click="activeTab = 'today'" :class="['py-3 text-sm font-bold transition-colors', activeTab === 'today' ? 'tab-active' : 'text-slate-400']">今日提醒</button>
+                <button @click="activeTab = 'plan'" :class="['py-3 text-sm font-bold transition-colors', activeTab === 'plan' ? 'tab-active' : 'text-slate-400']">个人用药方案</button>
+            </div>
+        </header>
+
+        <main class="max-w-5xl mx-auto p-4 mt-4">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                
+                <!-- 左侧主内容区 -->
+                <div class="lg:col-span-2 space-y-6">
+                    
+                    <!-- 视图1：今日提醒清单 -->
+                    <div v-if="activeTab === 'today'" class="space-y-4 animate-in fade-in slide-in-from-left-4 duration-500">
+                        <div class="flex justify-between items-center bg-blue-50 px-4 py-3 rounded-xl">
+                            <span class="text-sm font-medium text-blue-700">今天：{{ currentDate }}</span>
+                            <span class="text-xs bg-white text-blue-600 px-2 py-1 rounded shadow-sm font-bold">待完成: {{ meds.filter(m=>!m.taken).length }} 项</span>
+                        </div>
+
+                        <div v-for="med in meds" :key="med.id" 
+                            :class="['bg-white p-5 rounded-2xl shadow-sm border-l-4 transition-all duration-300', 
+                                    med.taken ? 'border-green-400 bg-slate-50/50' : 'border-blue-500 shadow-md shadow-blue-50']">
+                            <div class="flex justify-between items-start">
+                                <div class="flex gap-4">
+                                    <div :class="['text-xl font-mono font-bold pt-1', med.taken ? 'text-slate-300' : 'text-blue-600']">{{ med.time }}</div>
+                                    <div>
+                                        <h3 :class="['font-bold text-lg', med.taken ? 'text-slate-400 line-through' : 'text-slate-800']">{{ med.name }}</h3>
+                                        <div class="flex flex-wrap gap-2 mt-2">
+                                            <span class="bg-blue-50 text-blue-600 px-2 py-0.5 rounded text-[11px] font-bold">{{ med.symptom }}</span>
+                                            <span class="bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[11px] font-medium">{{ med.dosage }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <button @click="toggleMed(med)" :class="['px-5 py-2.5 rounded-xl text-sm font-bold transition-all active:scale-90', med.taken ? 'bg-green-100 text-green-700' : 'bg-blue-600 text-white shadow-lg shadow-blue-200']">
+                                    <span class="flex items-center gap-1">
+                                        <i :data-lucide="med.taken ? 'check-circle-2' : 'circle'" class="w-4 h-4"></i>
+                                        {{ med.taken ? '已服' : '确认' }}
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 视图2：个人用药计划表 (含禁忌说明) -->
+                    <div v-if="activeTab === 'plan'" class="space-y-4 animate-in fade-in slide-in-from-right-4 duration-500">
+                        <h2 class="text-lg font-bold flex items-center gap-2 text-slate-700 ml-1">
+                            <i data-lucide="book-open" class="w-5 h-5 text-blue-500"></i> 我的详细用药方案
+                        </h2>
+                        <div v-for="med in meds" :key="'detail-'+med.id" class="bg-white rounded-3xl overflow-hidden border border-slate-100 shadow-sm">
+                            <div class="bg-slate-50 px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+                                <div>
+                                    <span class="font-bold text-slate-800 text-lg block">{{ med.name }}</span>
+                                    <span class="text-xs text-blue-600 font-bold uppercase tracking-wider italic">{{ med.symptom }}</span>
+                                </div>
+                                <i data-lucide="chevron-right" class="text-slate-300 w-5 h-5"></i>
+                            </div>
+                            <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+                                <div class="bg-blue-50/50 p-4 rounded-2xl border border-blue-100/50">
+                                    <h4 class="font-bold text-blue-700 mb-2 flex items-center gap-1">
+                                        <i data-lucide="info" class="w-4 h-4"></i> 注意事项
+                                    </h4>
+                                    <p class="text-slate-600 leading-relaxed">{{ med.precaution }}</p>
+                                </div>
+                                <div class="bg-red-50/50 p-4 rounded-2xl border border-red-100/50">
+                                    <h4 class="font-bold text-red-600 mb-2 flex items-center gap-1">
+                                        <i data-lucide="alert-triangle" class="w-4 h-4"></i> 禁忌说明
+                                    </h4>
+                                    <p class="text-red-700/70 leading-relaxed font-medium">{{ med.contraindication }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右侧：续方、问诊与库存 -->
+                <div class="space-y-6">
+                    
+                    <!-- 智能续方助手 (核心逻辑) -->
+                    <div v-if="lowStockMeds.length > 0" class="bg-gradient-to-br from-red-500 to-pink-600 rounded-3xl p-6 text-white shadow-xl animate-bounce-subtle">
+                        <div class="flex items-center gap-2 mb-3">
+                            <i data-lucide="shopping-cart" class="w-5 h-5"></i>
+                            <h3 class="font-bold">智能续方助手</h3>
+                        </div>
+                        <p class="text-xs text-white/90 leading-relaxed mb-4">
+                            检测到您的 <span class="font-black underline">{{ lowStockMeds[0].name }}</span> 等药物即将用尽，系统已为您准备好续方单。
+                        </p>
+                        <button @click="applyRefill" :disabled="refillSuccess"
+                            :class="['w-full py-3 rounded-2xl font-bold text-sm transition-all shadow-lg active:scale-95 flex justify-center items-center gap-2', 
+                                    refillSuccess ? 'bg-green-400 text-white' : 'bg-white text-red-600']">
+                            <i :data-lucide="refillSuccess ? 'check' : 'file-text'" class="w-4 h-4"></i>
+                            {{ refillSuccess ? '申请成功，医生处理中' : '一键申请续方' }}
+                        </button>
+                    </div>
+
+                    <!-- 快捷问诊 -->
+                    <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 relative overflow-hidden group">
+                        <div class="absolute -right-2 -top-2 text-blue-50/50 group-hover:text-blue-100 transition-colors">
+                            <i data-lucide="message-square" class="w-20 h-20"></i>
+                        </div>
+                        <h3 class="font-bold text-slate-800 relative z-10">咨询责任医生</h3>
+                        <p class="text-xs text-slate-400 mt-1 relative z-10">对用药、指标有疑问？</p>
+                        <button @click="showModal('正在拨打视频问诊...')" class="mt-4 w-full bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-600 py-2.5 rounded-xl font-bold text-xs transition-all relative z-10">
+                            发起图文问诊
+                        </button>
+                    </div>
+
+                    <!-- 库存状态 -->
+                    <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
+                        <h3 class="font-bold mb-4 flex items-center gap-2 text-sm">
+                            <i data-lucide="package-check" class="w-4 h-4 text-slate-400"></i> 当前药箱库存
+                        </h3>
+                        <div class="space-y-6">
+                            <div v-for="med in meds" :key="'stock-'+med.id">
+                                <div class="flex justify-between text-xs mb-2 font-bold">
+                                    <span class="text-slate-700">{{ med.name }}</span>
+                                    <span :class="med.stock < 5 ? 'text-red-500' : 'text-slate-400'">{{ med.stock }} {{ med.unit }}</span>
+                                </div>
+                                <div class="h-1.5 bg-slate-100 rounded-full">
+                                    <div :class="['h-full rounded-full transition-all duration-1000', med.stock < 5 ? 'bg-red-500' : 'bg-blue-500']"
+                                         :style="{ width: (med.stock / med.totalStock * 100) + '%' }"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- AI 悬浮浮窗 -->
+        <div class="fixed bottom-6 right-6 z-50">
+            <div v-if="isAiOpen" class="bg-white w-80 md:w-96 h-[500px] rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden mb-4 animate-in slide-in-from-bottom-6">
+                <div class="bg-slate-900 p-4 text-white flex justify-between items-center">
+                    <span class="font-bold flex items-center gap-2 text-sm"><i data-lucide="bot" class="w-4 h-4 text-blue-400"></i> AI 用药助手</span>
+                    <button @click="isAiOpen = false"><i data-lucide="x" class="w-5 h-5 text-slate-400"></i></button>
+                </div>
+                <div class="flex-1 overflow-y-auto p-4 space-y-4 text-sm bg-slate-50">
+                    <div v-for="(msg, i) in messages" :key="i" :class="['flex', msg.role === 'user' ? 'justify-end' : 'justify-start']">
+                        <div :class="['max-w-[85%] p-3 rounded-2xl shadow-sm', 
+                            msg.role === 'user' ? 'bg-blue-600 text-white rounded-tr-none' : 'bg-white text-slate-700 rounded-tl-none border border-slate-100']">
+                            {{ msg.content }}
+                        </div>
+                    </div>
+                </div>
+                <div class="p-4 bg-white border-t flex gap-2">
+                    <input v-model="aiInput" @keyup.enter="handleAi" placeholder="输入药品用法，如：每天吃两次..." class="flex-1 bg-slate-100 border-none rounded-2xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all" />
+                    <button @click="handleAi" class="bg-blue-600 text-white p-2.5 rounded-2xl shadow-lg shadow-blue-100"><i data-lucide="send" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+            <button @click="isAiOpen = !isAiOpen" class="bg-slate-900 text-white p-4 rounded-full shadow-2xl hover:scale-110 transition-all active:scale-95 flex items-center gap-2">
+                <i :data-lucide="isAiOpen ? 'chevron-down' : 'plus'" class="w-6 h-6"></i>
+                <span v-if="!isAiOpen" class="text-sm font-bold pr-1">新增用药计划</span>
+            </button>
+        </div>
+
+        <!-- 简单的反馈 Modal -->
+        <transition name="fade">
+            <div v-if="modal.show" class="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-black/40 backdrop-blur-sm">
+                <div class="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl">
+                    <div class="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4 success-pulse">
+                        <i data-lucide="check" class="w-8 h-8"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-slate-800 mb-2">操作成功</h3>
+                    <p class="text-slate-500 text-sm mb-6">{{ modal.msg }}</p>
+                    <button @click="modal.show = false" class="w-full bg-slate-900 text-white py-3 rounded-2xl font-bold">我知道了</button>
+                </div>
+            </div>
+        </transition>
+
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted, nextTick } = Vue;
+
+        createApp({
+            setup() {
+                const activeTab = ref('today');
+                const isAiOpen = ref(false);
+                const aiInput = ref('');
+                const refillSuccess = ref(false);
+                const modal = ref({ show: false, msg: '' });
+                
+                const meds = ref([
+                    { 
+                        id: 1, name: '阿司匹林肠溶片', symptom: '心脑血管疾病预防', time: '08:00', taken: true, 
+                        dosage: '100mg/片', stock: 12, totalStock: 30, unit: '片',
+                        precaution: '应在早餐后服用，用温水完整吞服，切勿压碎或嚼碎。',
+                        contraindication: '活动性消化道溃疡、血友病或对阿司匹林过敏者严禁使用。'
+                    },
+                    { 
+                        id: 2, name: '盐酸二甲双胍片', symptom: '2型糖尿病控制', time: '12:00', taken: false, 
+                        dosage: '0.5g/片', stock: 3, totalStock: 60, unit: '片',
+                        precaution: '请于进餐时或餐后立即服用，以减轻胃肠道不适。服药期间定期检查血糖。',
+                        contraindication: '肾功能不全（血肌酐超过正常值）、急性心力衰竭患者禁用。'
+                    },
+                    { 
+                        id: 3, name: '苯磺酸氨氯地平片', symptom: '高血压/心绞痛', time: '20:00', taken: false, 
+                        dosage: '5mg/片', stock: 24, totalStock: 28, unit: '片',
+                        precaution: '每日固定时间服药（早晚均可），漏服请勿在下次补服双倍剂量。',
+                        contraindication: '对双氢吡啶类药物过敏或严重低血压患者禁用。'
+                    }
+                ]);
+
+                const lowStockMeds = computed(() => meds.value.filter(m => m.stock < 5));
+                const currentDate = new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
+                const messages = ref([{ role: 'assistant', content: '您好，我是您的用药AI助手。您可以告诉我新处方的内容，或者咨询某款药的注意事项。' }]);
+
+                const refreshIcons = () => nextTick(() => lucide.createIcons());
+
+                const toggleMed = (med) => {
+                    med.taken = !med.taken;
+                    med.stock = med.taken ? Math.max(0, med.stock - 1) : Math.min(med.totalStock, med.stock + 1);
+                    refreshIcons();
+                };
+
+                const applyRefill = () => {
+                    refillSuccess.value = true;
+                    showModal('续方申请已成功提交至您的签约医生（王医生）。处方开具后将短信通知您。');
+                };
+
+                const showModal = (msg) => {
+                    modal.value.msg = msg;
+                    modal.value.show = true;
+                    refreshIcons();
+                };
+
+                const handleAi = () => {
+                    if (!aiInput.value) return;
+                    const input = aiInput.value;
+                    messages.value.push({ role: 'user', content: input });
+                    aiInput.value = '';
+
+                    setTimeout(() => {
+                        let drugName = (input.match(/吃(.+?)药/) || input.match(/(.+?)药/))?.[1] || "新增药物";
+                        messages.value.push({ 
+                            role: 'assistant', 
+                            content: `已为您录入“${drugName}”的计划。系统已自动关联对应病症的注意事项。建议您在服药期间避免高脂饮食，如有不适可点击顶部的问诊按钮。` 
+                        });
+                        meds.value.push({
+                            id: Date.now(), name: drugName, symptom: '个性化治疗', time: '09:00', taken: false,
+                            dosage: '1粒', stock: 30, totalStock: 30, unit: '粒',
+                            precaution: '请遵循医嘱，多喝温水，观察用药反应。',
+                            contraindication: '已知对该药物成分过敏者禁用。'
+                        });
+                        refreshIcons();
+                    }, 800);
+                };
+
+                onMounted(() => refreshIcons());
+
+                return { activeTab, meds, isAiOpen, aiInput, messages, currentDate, lowStockMeds, refillSuccess, modal, toggleMed, handleAi, applyRefill, showModal };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
